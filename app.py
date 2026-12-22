@@ -1,5 +1,6 @@
 
 import hashlib
+import io
 import os
 import re
 import tempfile
@@ -9,6 +10,7 @@ import faiss
 import gdown
 import numpy as np
 import streamlit as st
+
 from docx import Document
 from groq import Groq
 from pypdf import PdfReader
@@ -26,11 +28,18 @@ st.set_page_config(
 )
 
 st.title("📄 AI Document Assistant")
-st.write("Upload documents and ask questions about their contents.")
 
-SUPPORTED_EXTENSIONS = {".pdf", ".docx", ".txt", ".md"}
+st.write(
+    "Upload documents and ask questions about their contents."
+)
+
+SUPPORTED_EXTENSIONS = {
+    ".pdf", ".docx", ".txt", ".md"
+}
 
 EMBEDDING_MODEL = "sentence-transformers/all-MiniLM-L6-v2"
+
+GROQ_MODEL = "openai/gpt-oss-120b"
 
 
 # ==========================================
@@ -40,7 +49,11 @@ EMBEDDING_MODEL = "sentence-transformers/all-MiniLM-L6-v2"
 def extract_pdf(file_bytes, filename):
 
     records = []
-    reader = PdfReader(file_bytes)
+
+    # Convert bytes into a file-like object
+    file_stream = io.BytesIO(file_bytes)
+
+    reader = PdfReader(file_stream)
 
     for page_number, page in enumerate(reader.pages, start=1):
 
@@ -59,7 +72,10 @@ def extract_pdf(file_bytes, filename):
 
 def extract_docx(file_bytes, filename):
 
-    document = Document(file_bytes)
+    # Convert bytes into a file-like object
+    file_stream = io.BytesIO(file_bytes)
+
+    document = Document(file_stream)
 
     text = "\n".join(
         paragraph.text
@@ -118,15 +134,19 @@ def extract_document(file_bytes, filename):
     extension = Path(filename).suffix.lower()
 
     if extension == ".pdf":
+
         return extract_pdf(file_bytes, filename)
 
     elif extension == ".docx":
+
         return extract_docx(file_bytes, filename)
 
     elif extension == ".txt":
+
         return extract_txt(file_bytes, filename)
 
     elif extension == ".md":
+
         return extract_md(file_bytes, filename)
 
     return []
@@ -397,9 +417,14 @@ def load_from_google_drive(url):
 
         else:
 
+            output_path = os.path.join(
+                temp_dir,
+                "downloaded_file"
+            )
+
             result = gdown.download(
                 url=url,
-                output=None,
+                output=output_path,
                 quiet=True,
                 fuzzy=True,
                 use_cookies=False
@@ -419,8 +444,6 @@ def load_from_google_drive(url):
                         path.name,
                         path.read_bytes()
                     ))
-
-                    path.unlink(missing_ok=True)
 
     return downloaded
 
@@ -473,7 +496,7 @@ QUESTION:
 
     response = client.chat.completions.create(
 
-        model="openai/gpt-oss-120b",
+        model=GROQ_MODEL,
 
         messages=[
             {
@@ -573,9 +596,7 @@ st.subheader("1. Upload Documents")
 
 uploaded_files = st.file_uploader(
     "Choose PDF, DOCX, TXT or MD files",
-
     type=["pdf", "docx", "txt", "md"],
-
     accept_multiple_files=True
 )
 
@@ -735,7 +756,7 @@ if st.session_state.document_records:
         if not question.strip():
 
             st.warning(
-                "Please enter a question."
+                "Please enter your question."
             )
 
         elif (
